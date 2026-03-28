@@ -1,0 +1,10 @@
+{
+  "description": "IPD：灌入 2000 ml 后留腹 360 min；1.36% 葡萄糖 ≈ 75.6 mmol/L（13.6 g/L ÷ 180 g/mol × 1000）",
+  "mode": "single",
+  "fill_volume_ml": 2000,
+  "dwell_time_min": 360,
+  "dialysate_composition_mmol_L": {
+    "glucose": 75.6,
+    "sodium": 132
+  }
+}

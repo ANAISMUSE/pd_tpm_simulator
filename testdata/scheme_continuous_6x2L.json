@@ -1,0 +1,36 @@
+{
+  "description": "6 个独立周期（与 continuous_24h 简化一致：周期间不传递腹腔状态）；每周期 2L、留腹 360 min，葡萄糖透析液",
+  "mode": "continuous",
+  "cycles": [
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    },
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    },
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    },
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    },
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    },
+    {
+      "fill_volume_ml": 2000,
+      "dwell_time_min": 360,
+      "dialysate_composition_mmol_L": { "glucose": 75.6, "sodium": 132 }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "description": "与 Öberg & Rippe 2017 Table 1 脚注一致：平均转运 A0/Δx = 25000 cm；血浆浓度同表 1",
+  "a0_dx_cm": 25000,
+  "v_residual_ml": 250,
+  "dialysate_sodium_mmol_L": 132,
+  "fill_rate_ml_min": 200,
+  "drain_fast_ml_min": 350,
+  "drain_slow_ml_min": 36,
+  "transition_volume_ml": 381,
+  "plasma_mmol_L": {
+    "urea": 20,
+    "creatinine": 660,
+    "glucose": 6.5,
+    "sodium": 140,
+    "beta2m_mg_L": 2.5
+  }
+}

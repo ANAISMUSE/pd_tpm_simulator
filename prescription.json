@@ -1,0 +1,7 @@
+{
+    "fill_volume": 2000,
+    "dwell_time": 360,
+    "dialysate_composition": {
+        "glucose": 13.6
+    }
+}

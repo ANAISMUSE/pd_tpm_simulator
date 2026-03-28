@@ -1,0 +1,24 @@
+{
+    "age": 55,
+    "gender": "male",
+    "height": 170,
+    "weight": 70,
+    "bp_sys": 120,
+    "bp_dia": 80,
+    "pet": {
+        "0h": {"creatinine": 0, "glucose": 0, "urea": 0},
+        "2h": {"creatinine": 6.5, "glucose": 12.0, "urea": 20},
+        "4h": {"creatinine": 8.0, "glucose": 10.0, "urea": 25}
+    },
+    "blood_2h": {
+        "creatinine": 8.0,
+        "urea": 20,
+        "glucose": 5.0,
+        "sodium": 140
+    },
+    "urine_24h": {
+        "volume": 1200,
+        "urea": 300,
+        "creatinine": 10
+    }
+}

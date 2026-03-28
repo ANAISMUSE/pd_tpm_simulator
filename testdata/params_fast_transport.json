@@ -1,0 +1,13 @@
+{
+  "description": "高转运：Table 1 脚注 A0/Δx = 40000 cm",
+  "a0_dx_cm": 40000,
+  "v_residual_ml": 250,
+  "dialysate_sodium_mmol_L": 132,
+  "plasma_mmol_L": {
+    "urea": 20,
+    "creatinine": 660,
+    "glucose": 6.5,
+    "sodium": 140,
+    "beta2m_mg_L": 2.5
+  }
+}
