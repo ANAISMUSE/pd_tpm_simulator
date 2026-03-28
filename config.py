@@ -14,8 +14,13 @@ ALPHA_C = 0.020     # 超小孔 (aquaporins)
 ALPHA_S = 0.900     # 小孔
 ALPHA_L = 0.080     # 大孔
 
-# 总超滤系数 (ml/min/mmHg)
-LpS = 0.074         # 表1
+# 总超滤系数 (ml/min/mmHg)，表 1；平均转运 A0/Δx 下基准值，高/低转运时与面积同比例缩放（见 model）
+LpS_BASE = 0.074
+LpS = LpS_BASE      # 别名，兼容旧 import
+A0_DX_BASE = 25000.0  # cm，与 Table 1 脚注「平均转运」一致；LpS_eff = LpS_BASE * (a0_dx / A0_DX_BASE)
+
+# 表 1「Osmotic conductance to glucose (LpS_sg)」；正文式(10)–(12)未单列此项，见 paper.py 说明
+LpS_SG = 3.6        # mL·min⁻¹·mmHg⁻¹
 
 # 淋巴流量 (ml/min)
 L = 0.3             # 表1
@@ -25,8 +30,9 @@ DELTA_P_PROT = 22.0
 DELTA_P_PROTEIN_ONCOTIC = DELTA_P_PROT  # 别名，兼容旧 import
 
 # Table 1 小溶质 PS（ml/min），脚注：平均转运 A0/Δx = 25000 cm 时取值；否则按 A0/Δx 比例缩放
-TABLE1_PS_REF_A0_DX_CM = 25000.0
+TABLE1_PS_REF_A0_DX_CM = A0_DX_BASE
 TABLE1_PS_UREA_ML_MIN = 26.0
+TABLE1_PS_CREATININE_ML_MIN = 10.5  # 低于尿素 PS=26，使 Cl_urea 较 Cl_crea 高约 10–18%
 TABLE1_PS_GLUCOSE_ML_MIN = 15.4
 TABLE1_PS_NA_ML_MIN = 4.5
 

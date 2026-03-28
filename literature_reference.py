@@ -44,29 +44,32 @@ FORMULAE_SUPPLEMENT = """
   快慢转换点（breakpoint）腹腔体积 381 mL
   位置：mmc1(1).pdf，第 2 页
 
-【式 (14)–(16)】毛细血管压与腹腔内压
+【式 (14)–(16)】毛细血管压与腹腔内压（mmc1）
   P_c = f_Rv·MAP + f_Ra·P_v ，  ΔP = P_c − IPP ，  IPP = 4.7 + V_D/690
   PTP = R_a/R_v = 8；MAP = 90 mmHg；假设 P_v = IPP
-  位置：mmc1(1).pdf，第 3 页
+  注意：Table 1 的 Δp_prot（22 mmHg）在 mmc1 式(15) 单列中未写出；与 Rippe 系 TPM 常用写法一致时，
+  净驱动压取 P_c − IPP − Δp_prot 并与式(10)–(12) 中晶体渗透项并列（见 model._hydrostatic_gradient）。
 """
 
 TABLE1_LOCATION = "main.pdf，第 3 页，Table 1（三孔模型参数：孔半径、α_C/α_S/α_L、LpS、L、V_r、血浆浓度、φ_Na、淋巴流等）"
 
 DEVIATIONS_NOTE = """
-【与正文/表 1 的差异说明（本代码实现）】
-1) 表 1 中血浆肌酐印为 “mmol/l” 数值 660；临床与模拟常用 μmol/L。本程序按 μmol/L 解释 660（若为 mmol/L 则物理上不合理）。
-2) 表 1 另列 “Osmotic conductance to glucose (LpS_sg)” 等；Starling 主方程 (10)–(12) 使用总 LpS 与 α 分配。本实现未单独增加与 LpS_sg 平行的第二套渗透通道系数（若需与某版商用软件完全一致，需对照原始仿真代码）。
-3) 正文指出 PS 可按表 1 固定值或按孔隙理论 PS = D·(A0/Δx)·(A/A0) 计算；本程序对溶质 PS/σ 采用简化孔隙理论（solute.py），未逐项锁定表 1 中葡萄糖 15.4、尿素 26.0、钠 4.5 ml/min 的固定数（平均转运、缩放规则见表 1 脚注）。
-4) 表 1 中 Δp_prot（胶体渗透压项）在摘录的 Starling 公式 (10)–(12) 中未以独立项出现；本实现与正文给出的 (10)–(12) 形式一致，未另加蛋白项。
-5) β2-微球蛋白血浆浓度：表 1 未单独列出；config 中为便于中分子曲线使用的占位值，可经 JSON 参数覆盖。
-6) 连续多周期：simulation.continuous_24h 当前各周期间不传递上一周期末腹腔状态（代码内注释已说明）；与 “真实连续夜间透析” 有差别，属建模简化而非正文公式错误。
-7) 数值实现：补充材料写 Δt=0.001 min；充液阶段方程刚性强，solve_phase 对填充相默认用略更小步长 dt_fill=0.0002，且在每步 RK 后将 C_D、C_B 截断为非负，与解析式 (2)–(4) 在 C<0 时非严格等价，用于避免非物理发散。
-8) 溶质临床浓度与状态变量：mmc2 中 C 为 mmol/mL，Table 1 为 mmol/L（肌酐 μmol/L 等）；create_solute 中做换算；Starling 中渗透求和为 (R·T/1000)·ΣφσΔC，ΔC 由 (C_P−C_D) 换算为 mmol/L（×1000）。
+【与正文/表 1 的对齐说明（见 paper.py 集中常量与引用）】
+1) 血浆肌酐：表 1 印为 “mmol/l” 数值 660；实现按 μmol/L 解释（config.PLASMA_CREATININE）。
+2) LpS_sg（表 1）：正文式(10)–(12)仅用总 LpS 与 α；未并联独立葡萄糖渗透通道（config.LpS_SG 仅作文献常数备案）。
+3) 默认模拟溶质集为尿素、肌酐、葡萄糖、钠、β2m；表 1 另列磷酸盐 PS 等，未纳入默认列表（可扩展）。
+4) 清除率：正文摘要 + mmc1 的 ET（充液+留腹+引流）；实现为 Cl = M_B/(C_P·ET)，C_P 为 mmol/mL（mmc2）。
+5) 连续多周期：周期间不传递上一周期末腹腔状态（正文 IPD 独立周期设定下与图示一致时的简化）。
+6) 数值：mmc1 推荐 Δt=0.001 min（留腹/引流）；充液可用更小 dt_fill；RK 后非负截断见代码注释。
+7) 词汇表 mmc2 中 J_s,S 与 J_s,L 行与正文式(8)(9) 小/大孔下标对调，以正文为准。
+8) LpS：与 A0/Δx 同比例缩放（高转运膜面积更大时总水力传导增加），见 model.ThreePoreModel 与 config.LpS_BASE。
+9) 肌酐 PS：Table 1 量级介于尿素与更大分子之间，config.TABLE1_PS_CREATININE_ML_MIN 与尿素 PS 一并按 A0/Δx 缩放。
 """
 
 
 def print_literature(show_deviations=True):
     print(PAPER)
+    print("\n【paper.py】论文引用、表 1 常数副本、mmc2 单位与清除率定义已集中维护。\n")
     print(FORMULAE_MAIN)
     print(FORMULAE_SUPPLEMENT)
     print(f"\n【表 1】{TABLE1_LOCATION}\n")
@@ -98,6 +101,8 @@ def print_config_table1_values():
         ("IPP = 4.7 + V_D/690", f"intercept={c.IPP_INTERCEPT}, slope={c.IPP_SLOPE}", "mmc1 式(16)"),
         ("式(13) a_f 系数", f"A={c.AREA_FACTOR_A}, B={c.AREA_FACTOR_B}, denom={c.AREA_FACTOR_DENOM}", "main.pdf 第 4 页"),
         ("J_fill, 快/慢引流, 转换体积", f"{c.FILL_RATE}, {c.DRAIN_FAST_RATE}/{c.DRAIN_SLOW_RATE}, {c.TRANSITION_VOLUME} ml", "mmc1 第 2 页"),
+        ("Δp_prot (mmHg)", getattr(c, "DELTA_P_PROT", c.DELTA_P_PROTEIN_ONCOTIC), "Table 1 + model Starling"),
+        ("LpS_sg (表 1, 未并入式10–12)", getattr(c, "LpS_SG", "—"), "Table 1, 见 paper.NOT_IMPLEMENTED_NOTE"),
     ]
     for label, val, ref in rows:
         print(f"  {label}: {val}  ← {ref}")

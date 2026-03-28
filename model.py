@@ -4,7 +4,7 @@
 """
 import numpy as np
 from config import (
-    ALPHA_C, ALPHA_S, ALPHA_L, LpS, L, V_RESIDUAL,
+    ALPHA_C, ALPHA_S, ALPHA_L, LpS_BASE, A0_DX_BASE, L, V_RESIDUAL,
     R_GAS, TEMP, MAP, PTP, P_VEIN_OFFSET,
     IPP_INTERCEPT, IPP_SLOPE, AREA_FACTOR_A, AREA_FACTOR_B, AREA_FACTOR_DENOM,
     OSMOTIC_COEFF_NA,
@@ -13,13 +13,19 @@ from config import (
 )
 
 class ThreePoreModel:
-    def __init__(self, solutes, residual_volume=V_RESIDUAL):
+    def __init__(self, solutes, residual_volume=V_RESIDUAL, map_mmHg=None, a0_dx_cm=None):
         """
         solutes: list of Solute 对象
         residual_volume: 残余腹腔体积 (ml)
+        map_mmHg: 平均动脉压 (mmHg)；None 时用 mmc1 假定 MAP=90
+        a0_dx_cm: 腹膜 A0/Δx (cm)；None 时用 A0_DX_BASE。LpS 与有效膜面积同比例缩放。
         """
         self.solutes = solutes
         self.Vr = residual_volume
+        self._map_mmHg = float(MAP if map_mmHg is None else map_mmHg)
+        adx = float(A0_DX_BASE if a0_dx_cm is None else a0_dx_cm)
+        self._a0_dx_cm = adx
+        self._LpS_scaled = LpS_BASE * (adx / A0_DX_BASE)
 
     def _area_factor(self, Vd):
         """面积因子，公式(13)"""
@@ -34,7 +40,7 @@ class ThreePoreModel:
         fRv = 1 - fRa
         Pc = fRv * MAP + fRa * P_VEIN_OFFSET   # 公式(14)，但实际 P_VEIN_OFFSET = ipp? 补充材料假设 Pv = IPP
         # 根据补充材料，作者假设 Pv = IPP，因此修正：
-        Pc = fRv * MAP + fRa * ipp
+        Pc = fRv * self._map_mmHg + fRa * ipp
         return Pc
 
     def _hydrostatic_gradient(self, Vd):
@@ -50,7 +56,7 @@ class ThreePoreModel:
         """
         deltaP = self._hydrostatic_gradient(Vd)
         af = self._area_factor(Vd)
-        LpS_eff = LpS * af
+        LpS_eff = self._LpS_scaled * af
         # 计算小分子渗透压梯度（包含所有溶质）
         # 注意：超小孔只对小分子（水）有渗透压，反射系数 = 1，但公式(10)中使用了phi_i和反射系数？
         # 实际上公式(10)使用了σ=1，因为超小孔只允许水通过，反射系数对所有溶质=1
@@ -203,10 +209,26 @@ class ThreePoreModel:
         """包装derivatives方法"""
         return np.array(self.derivatives(t, state))
 
+    def _subsample_dwell_trace(self, times_dwell, states_dwell, n_sol, max_points):
+        """均匀下采样留腹相轨迹，供绘图（避免百万级点）。"""
+        if max_points <= 0 or not times_dwell:
+            return None
+        t = np.asarray(times_dwell, dtype=float)
+        s = np.asarray(states_dwell, dtype=float)
+        n = len(t)
+        if n <= max_points:
+            idx = np.arange(n, dtype=int)
+        else:
+            idx = np.unique(np.linspace(0, n - 1, max_points, dtype=int))
+        vd = s[idx, 0]
+        cd = s[idx, 1 : 1 + n_sol]
+        return {"t_dwell_min": t[idx], "V_D_ml": vd, "C_D": cd}
+
     def simulate_cycle(self, fill_volume, dwell_time, dialysate_composition,
                        fill_rate=FILL_RATE, drain_fast_rate=DRAIN_FAST_RATE,
                        drain_slow_rate=DRAIN_SLOW_RATE, trans_vol=TRANSITION_VOLUME,
-                       dt_fill=0.0002, dt_dwell_drain=0.001):
+                       dt_fill=0.0002, dt_dwell_drain=0.001,
+                       dwell_trace_max_points=0):
         """
         模拟单个循环：填充 -> 留腹 -> 引流
         返回各阶段的时间序列和最终结果
@@ -284,5 +306,10 @@ class ThreePoreModel:
             "t_drain_min": t_drain,
             "t_exchange_min": t_fill_m + t_dwell_m + t_drain,
             "vd_end_dwell_ml": float(states_dwell[-1][0]),
+            "vd_start_dwell_ml": float(V_after_fill),
         }
+        if dwell_trace_max_points > 0:
+            meta["dwell_trace"] = self._subsample_dwell_trace(
+                times_dwell, states_dwell, n_sol, dwell_trace_max_points
+            )
         return state, meta

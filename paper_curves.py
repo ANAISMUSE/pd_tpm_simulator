@@ -83,8 +83,9 @@ def run_ipd_session(
     gluc_g = max(sum_gluc_abs * 180.16 / 1000.0, 1e-12)
     mw_b2 = SOLUTE_PROPERTIES["beta2m"]["mw"]
 
-    cl_urea = clearance_ml_min(sum_m["urea"], sum_t_dwell, PLASMA_UREA)
-    cl_b2m = clearance_ml_min(sum_m["beta2m"], sum_t_dwell, PLASMA_B2M / mw_b2)
+    # 与正文一致：清除率分母为各周期 ET 之和（充液+留腹+引流）
+    cl_urea = clearance_ml_min(sum_m["urea"], sum_t_ex, PLASMA_UREA)
+    cl_b2m = clearance_ml_min(sum_m["beta2m"], sum_t_ex, PLASMA_B2M / mw_b2)
 
     out = {
         "mode": "IPD",
@@ -99,7 +100,7 @@ def run_ipd_session(
         "session_time_h": session_h,
         "cl_urea_ml_min": cl_urea,
         "cl_beta2m_ml_min": cl_b2m,
-        "cl_sodium_ml_min": clearance_ml_min(sum_m["sodium"], sum_t_dwell, 140.0),
+        "cl_sodium_ml_min": clearance_ml_min(sum_m["sodium"], sum_t_ex, 140.0),
         "total_uf_ml": sum_uf,
         "uf_ml_per_session_hour": sum_uf / session_h if session_h > 0 else 0.0,
         "glucose_absorbed_g_total": gluc_g,

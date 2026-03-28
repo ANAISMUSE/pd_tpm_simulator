@@ -13,16 +13,8 @@ def _ensure_utf8_stdout():
 
 from patient import Patient
 from simulation import single_dwell, continuous_24h
-from solute import create_solute
-from config import (
-    PLASMA_UREA,
-    PLASMA_CREATININE,
-    PLASMA_GLUCOSE,
-    PLASMA_SODIUM,
-    PLASMA_B2M,
-    DIALYSATE_NA,
-    V_RESIDUAL,
-)
+from solute import create_paper_solute_set
+from config import V_RESIDUAL
 
 
 def main():
@@ -79,27 +71,31 @@ def main():
     print("Patient Summary:")
     print(f"  Transport type: {trans_type} (A0/Δx = {a0_dx} cm)")
     residual = patient.compute_residual_renal_function()
-    print(f"  Residual Kt/V: {residual[0]:.2f}")
+    print(f"  Residual Kt/V (urea, day): {residual[0]:.4f}")
     print(f"  Residual CrCl: {residual[1]:.2f} ml/min")
-    print(f"  Sodium sieving (1h): {patient.simulate_sodium_sieving():.3f}")
-    print(f"  Residual volume (model V_r): {V_RESIDUAL} ml")
+    ss = patient.simulate_sodium_sieving()
+    print(f"  Sodium sieving (1h) C_D/C_I: {ss['sieving_ratio_Cd_na_over_CI_na']:.4f}")
+    print(f"  Residual volume V_r (mL): {patient.v_residual_ml} (Table 1 ref {V_RESIDUAL})")
 
     if args.single and args.second:
         with open(args.second, encoding="utf-8") as f:
             presc = json.load(f)
-        solutes = [
-            create_solute("urea", PLASMA_UREA, 0.0, a0_dx=a0_dx),
-            create_solute("creatinine", PLASMA_CREATININE, 0.0, a0_dx=a0_dx),
-            create_solute("glucose", PLASMA_GLUCOSE, 0.0, a0_dx=a0_dx),
-            create_solute("sodium", PLASMA_SODIUM, DIALYSATE_NA, a0_dx=a0_dx),
-            create_solute("beta2m", PLASMA_B2M, 0.0, a0_dx=a0_dx),
-        ]
+        solutes = create_paper_solute_set(a0_dx, use_table1_ps=True)
         result = single_dwell(
-            solutes, presc["fill_volume"], presc["dwell_time"], presc["dialysate_composition"]
+            solutes,
+            presc["fill_volume"],
+            presc["dwell_time"],
+            presc["dialysate_composition"],
+            residual_volume=patient.v_residual_ml,
+            map_mmHg=patient.map_for_model_mmHg(),
         )
         print("\nSingle Dwell Results:")
         print(f"  Ultrafiltration: {result['ultrafiltration']:.2f} ml")
-        print("  Clearances Cl (mL/min), 分母为留腹时间:")
+        print(f"  Exchange time ET: {result['t_exchange_min']:.2f} min (论文清除率分母)")
+        if result.get("paper"):
+            p = result["paper"]
+            print(f"  Paper: t_fill {p['t_fill_min']:.2f}, t_dwell {p['t_dwell_min']:.2f}, t_drain {p['t_drain_min']:.2f} min")
+        print("  Clearances Cl (mL/min) = M_B / (C_P · ET), mmc2 单位:")
         for solute, cl in result["clearances"].items():
             print(f"    {solute}: {cl:.2f}")
 
@@ -107,14 +103,16 @@ def main():
         with open(args.second, encoding="utf-8") as f:
             presc = json.load(f)
         cycles = presc["cycles"]
-        result = continuous_24h(cycles, a0_dx)
+        result = continuous_24h(
+            cycles, a0_dx, residual_volume=patient.v_residual_ml, map_mmHg=patient.map_for_model_mmHg()
+        )
         print("\n24h Continuous Results:")
         print(f"  Total Ultrafiltration: {result['total_ultrafiltration']:.2f} ml")
         print("  Total Clearances (mass):")
         for solute, mass in result["total_clearance_mass"].items():
             print(f"    {solute}: {mass:.2f} (units: mmol, μmol, mg)")
-        print(f"  Total dwell Σ (min): {result.get('total_dwell_min', 0):.2f}")
-        print("  Clearance rates (mL/min), 分母为 Σ 留腹时间:")
+        print(f"  Total exchange Σ ET (min): {result.get('total_exchange_min', 0):.2f}")
+        print("  Clearance rates (mL/min), 分母 Σ ET（与正文一致）:")
         for solute, cl in result["total_clearance_ml_min"].items():
             print(f"    {solute}: {cl:.2f}")
 

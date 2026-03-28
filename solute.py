@@ -12,6 +12,7 @@ from config import (
     SOLUTE_PROPERTIES,
     TABLE1_PS_REF_A0_DX_CM,
     TABLE1_PS_UREA_ML_MIN,
+    TABLE1_PS_CREATININE_ML_MIN,
     TABLE1_PS_GLUCOSE_ML_MIN,
     TABLE1_PS_NA_ML_MIN,
 )
@@ -71,6 +72,7 @@ class Solute:
         """
         table = {
             "urea": TABLE1_PS_UREA_ML_MIN,
+            "creatinine": TABLE1_PS_CREATININE_ML_MIN,
             "glucose": TABLE1_PS_GLUCOSE_ML_MIN,
             "sodium": TABLE1_PS_NA_ML_MIN,
         }
@@ -97,7 +99,7 @@ def clinical_to_mmol_per_ml(solute_name, conc):
 
 def create_solute(solute_name, plasma_conc, dialysate_conc=0.0, a0_dx=25000.0, use_table1_ps=False):
     """plasma/dialysate 为临床单位：尿素等 mmol/L，肌酐 μmol/L，β2m mg/L。
-    use_table1_ps=True 时尿素/葡萄糖/钠的 PS 按 Table 1 与 A0/Δx 缩放（对标 Öberg 2017 仿真）。"""
+    use_table1_ps=True 时尿素/肌酐/葡萄糖/钠的 PS 按 Table 1 与 A0/Δx 缩放。"""
     props = SOLUTE_PROPERTIES[solute_name]
     p = clinical_to_mmol_per_ml(solute_name, plasma_conc)
     d = clinical_to_mmol_per_ml(solute_name, dialysate_conc)

@@ -1,21 +1,15 @@
 # simulation.py
 """
 单次和连续透析模拟。
-清除率（单次与 24h 累计）：Cl (mL/min) = M_drain / (C_P · T_dwell)，C_P 为 mmol/mL（mmc2）；
-24h 累计中 T_dwell 为各周期留腹时间之和。辅助函数 clearance_ml_min 仍供 paper_curves 等使用。
+
+清除率（论文）：正文摘要 + mmc1 规定溶质清除发生在整个交换（含充液与引流），
+故 Cl (mL/min) = M_B,i / (C_P,i · ET)，ET = t_fill + t_dwell + t_drain（分钟），
+C_P,i 为 mmol/mL（mmc2）。见 paper.py。
 """
 from model import ThreePoreModel
-from solute import create_solute, clinical_to_mmol_per_ml
-from config import (
-    PLASMA_UREA,
-    PLASMA_CREATININE,
-    PLASMA_GLUCOSE,
-    PLASMA_SODIUM,
-    PLASMA_B2M,
-    DIALYSATE_NA,
-    V_RESIDUAL,
-    TRANSITION_VOLUME,
-)
+from paper import clearance_ml_min_paper, paper_result_summary
+from solute import clinical_to_mmol_per_ml
+from config import A0_DX_BASE, DIALYSATE_NA, V_RESIDUAL, TRANSITION_VOLUME
 
 
 def clearance_ml_min(mass_mmol, t_exchange_min, plasma_mmol_L):
@@ -56,8 +50,10 @@ def run_single_ipd_exchange(
     drain_slow_rate=36,
     trans_vol=None,
     residual_volume=None,
+    map_mmHg=None,
     dt_fill=0.0005,
     dt_dwell_drain=0.001,
+    dwell_trace_max_points=0,
 ):
     """
     单次 IPD 交换；dialysate_composition 为临床单位（mmol/L 等）。
@@ -66,7 +62,10 @@ def run_single_ipd_exchange(
     _apply_dialysate_clinical(solutes, dialysate_composition)
     vr = V_RESIDUAL if residual_volume is None else float(residual_volume)
     tv = TRANSITION_VOLUME if trans_vol is None else float(trans_vol)
-    model = ThreePoreModel(solutes, residual_volume=vr)
+    a0_dx_cm = float(getattr(solutes[0], "a0_dx", A0_DX_BASE))
+    model = ThreePoreModel(
+        solutes, residual_volume=vr, map_mmHg=map_mmHg, a0_dx_cm=a0_dx_cm
+    )
     final_state, meta = model.simulate_cycle(
         fill_volume_ml,
         dwell_time_min,
@@ -77,13 +76,13 @@ def run_single_ipd_exchange(
         trans_vol=tv,
         dt_fill=dt_fill,
         dt_dwell_drain=dt_dwell_drain,
+        dwell_trace_max_points=dwell_trace_max_points,
     )
     n_sol = len(solutes)
     final_vd = final_state[0]
     final_cd = final_state[1 : 1 + n_sol]
     masses_bag = _mass_effluent(final_state, n_sol)
     t_ex = meta["t_exchange_min"]
-    t_dwell = float(dwell_time_min)
     # 净超滤 = 留腹末腹腔体积 − 留腹初体积（充盈后 Vr+Vfill），非引流后残腔
     vd_start_dwell = vr + float(fill_volume_ml)
     uf_ml = float(meta["vd_end_dwell_ml"]) - vd_start_dwell
@@ -99,12 +98,17 @@ def run_single_ipd_exchange(
     clearances_ml_min = {}
     for i, s in enumerate(solutes):
         m = masses_bag[i]
-        if t_dwell > 0 and s.plasma > 1e-15:
-            clearances_ml_min[s.name] = m / (s.plasma * t_dwell)
-        else:
-            clearances_ml_min[s.name] = 0.0
+        clearances_ml_min[s.name] = clearance_ml_min_paper(m, t_ex, s.plasma)
 
-    return {
+    paper_meta = paper_result_summary(
+        t_fill_min=float(meta["t_fill_min"]),
+        t_dwell_min=float(meta["t_dwell_min"]),
+        t_drain_min=float(meta["t_drain_min"]),
+        t_exchange_min=float(t_ex),
+        v_residual_ml=vr,
+    )
+
+    out = {
         "final_state": final_state,
         "meta": meta,
         "ultrafiltration_ml": uf_ml,
@@ -112,7 +116,16 @@ def run_single_ipd_exchange(
         "clearances_ml_min": clearances_ml_min,
         "glucose_absorbed_mmol": glucose_absorbed_mmol,
         "final_concentrations_dialysate_mmol_ml": dict(zip(names, final_cd)),
+        "paper": paper_meta,
     }
+    # 便于断言：清除率分母须为 ET
+    out["verification"] = {
+        "clearance_uses_ET_min": float(t_ex),
+        "clearance_not_dwell_only": abs(float(t_ex) - float(meta["t_dwell_min"])) > 1e-6,
+        "map_passed_mmHg": map_mmHg,
+        "residual_volume_ml_used": vr,
+    }
+    return out
 
 
 def single_dwell(
@@ -127,7 +140,7 @@ def single_dwell(
     residual_volume=None,
     **kwargs,
 ):
-    """兼容旧接口；清除率为 M_drain/(C_P·留腹时间)，见 run_single_ipd_exchange。"""
+    """兼容旧接口；清除率为论文定义 M_B/(C_P·ET)，见 run_single_ipd_exchange 与 paper.py。"""
     r = run_single_ipd_exchange(
         solutes,
         fill_volume,
@@ -150,6 +163,7 @@ def single_dwell(
         "final_concentrations": {solutes[i].name: final_cd[i] for i in range(n_sol)},
         "t_exchange_min": r["meta"]["t_exchange_min"],
         "glucose_absorbed_mmol": r["glucose_absorbed_mmol"],
+        "paper": r.get("paper"),
     }
 
 
@@ -161,29 +175,18 @@ def continuous_24h(
     drain_slow_rate=36,
     trans_vol=None,
     residual_volume=None,
+    map_mmHg=None,
     solutes=None,
     use_table1_ps=True,
 ):
     """
     多周期；每周期独立（腹腔起始于 Vr+血浆浓度）。累计袋内溶质与 UF。
-    累计清除率：各溶质总袋内质量 / (C_P · Σ dwell_time)，与单次 IPD 定义一致。
+    累计清除率：各溶质总袋内质量 / (C_P · Σ ET)，ET 为每周期交换时间（与正文一致）。
     """
     if solutes is None:
-        solutes = [
-            create_solute("urea", PLASMA_UREA, 0.0, a0_dx=patient_a0_dx, use_table1_ps=use_table1_ps),
-            create_solute(
-                "creatinine", PLASMA_CREATININE, 0.0, a0_dx=patient_a0_dx, use_table1_ps=False
-            ),
-            create_solute(
-                "glucose", PLASMA_GLUCOSE, 0.0, a0_dx=patient_a0_dx, use_table1_ps=use_table1_ps
-            ),
-            create_solute(
-                "sodium", PLASMA_SODIUM, DIALYSATE_NA, a0_dx=patient_a0_dx, use_table1_ps=use_table1_ps
-            ),
-            create_solute(
-                "beta2m", PLASMA_B2M, 0.0, a0_dx=patient_a0_dx, use_table1_ps=False
-            ),
-        ]
+        from solute import create_paper_solute_set
+
+        solutes = create_paper_solute_set(patient_a0_dx, use_table1_ps=use_table1_ps)
 
     total_mass = {s.name: 0.0 for s in solutes}
     total_UF = 0.0
@@ -205,6 +208,7 @@ def continuous_24h(
             drain_slow_rate,
             tv,
             vr,
+            map_mmHg=map_mmHg,
         )
         for k, v in r["masses_effluent_mmol"].items():
             total_mass[k] += v
@@ -216,10 +220,7 @@ def continuous_24h(
     total_clearance_ml_min = {}
     for s in solutes:
         m = total_mass[s.name]
-        if total_T_dwell > 0 and s.plasma > 1e-15:
-            total_clearance_ml_min[s.name] = m / (s.plasma * total_T_dwell)
-        else:
-            total_clearance_ml_min[s.name] = 0.0
+        total_clearance_ml_min[s.name] = clearance_ml_min_paper(m, total_T_ex, s.plasma)
 
     return {
         "total_clearance_mass": total_mass,
